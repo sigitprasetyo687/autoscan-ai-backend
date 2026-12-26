@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AutoScan AI - Pemindai Kerusakan Bodi Kendaraan</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #131c31;
+      --primary: #3b82f6;
+      --accent: #06b6d4;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --ok: #10b981;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+
+    /* Screen Management */
+    .screen { display: none; flex-direction: column; min-height: 100vh; width: 100%; }
+    .screen.active { display: flex; }
+
+    /* Home Screen */
+    #home-screen {
+      padding: 24px;
+      justify-content: space-between;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(59, 130, 246, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      margin-bottom: 14px;
+    }
+
+    h1 { font-size: 28px; line-height: 1.25; margin-bottom: 10px; }
+    p.subtitle { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .feature-card {
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .feature-dot {
+      width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px;
+    }
+
+    .feature-card h3 { font-size: 14px; margin-bottom: 4px; display: flex; align-items: center; }
+    .feature-card p { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+    .config-box {
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .config-box label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .config-box select, .config-box input {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: var(--text); font-size: 13px; margin-bottom: 10px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: white;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 10px 25px rgba(59, 130, 246, 0.35);
+      transition: transform 0.15s ease;
+    }
+    .btn-primary:active { transform: scale(0.98); }
+
+    /* Scanner Screen */
+    #scanner-screen { position: relative; background: #000; height: 100vh; overflow: hidden; }
+
+    .camera-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #camera-feed {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    #overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Scanner HUD */
+    .hud-top {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      padding: 16px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .pulse {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+      animation: pulseAnim 1.2s infinite;
+    }
+    @keyframes pulseAnim {
+      0% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.6); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .btn-icon {
+      background: rgba(15, 23, 42, 0.85);
+      color: white;
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Reticle */
+    .scan-guide {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 78%;
+      height: 46%;
+      border: 2px dashed rgba(6, 182, 212, 0.55);
+      border-radius: 16px;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .laser-line {
+      width: 100%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: scanLaser 2.2s infinite ease-in-out;
+    }
+    @keyframes scanLaser {
+      0% { transform: translateY(0); }
+      50% { transform: translateY(42vh); }
+      100% { transform: translateY(0); }
+    }
+
+    /* Bottom Live Telemetry Panel */
+    .hud-bottom {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: linear-gradient(to top, rgba(11,17,32,0.96) 70%, transparent);
+      padding: 24px 16px 20px;
+      z-index: 10;
+    }
+
+    .detection-log {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 12px;
+      margin-bottom: 10px;
+    }
+
+    .chip {
+      flex: 0 0 auto;
+      background: rgba(30, 41, 59, 0.9);
+      border-left: 3px solid var(--warn);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .chip strong { display: block; font-size: 13px; }
+    .chip span { color: var(--muted); font-size: 11px; }
+
+    .hud-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn-capture {
+      flex: 1;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      background: var(--primary);
+      color: white;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    /* Report Modal */
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 50;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+      background: var(--card); border-radius: 18px; width: 100%; max-width: 480px;
+      padding: 20px; max-height: 90vh; overflow-y: auto; border: 1px solid rgba(255,255,255,0.1);
+    }
+    .modal-content img { width: 100%; border-radius: 12px; margin: 12px 0; border: 1px solid #334155; }
+    .report-item {
+      display: flex; justify-content: space-between; padding: 10px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HALAMAN 1: BERANDA -->
+  <section id="home-screen" class="screen active">
+    <div>
+      <span class="badge">COMPUTER VISION DIAGNOSTIC v1.0</span>
+      <h1>Pemindai Kerusakan Bodi Kendaraan</h1>
+      <p class="subtitle">
+        Arahkan kamera ke panel bodi kendaraan (pintu, kap mesin, bumper) pada jarak 30–70 cm dengan pencahayaan merata untuk mendeteksi anomali permukaan secara langsung.
+      </p>
+
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h3><span class="feature-dot" style="background:#a855f7"></span>Cat Kusam</h3>
+          <p>Analisis hilangnya pantulan spekular &amp; oksidasi cat.</p>
+        </div>
+        <div class="feature-card">
+          <h3><span class="feature-dot" style="background:#f59e0b"></span>Beset Tipis</h3>
+          <p>Deteksi goresan halus pada lapisan <i>clear coat</i>.</p>
+        </div>
+        <div class="feature-card">
+          <h3><span class="feature-dot" style="background:#ef4444"></span>Beset Berat</h3>
+          <p>Goresan dalam menembus cat dasar atau plat besi.</p>
+        </div>
+        <div class="feature-card">
+          <h3><span class="feature-dot" style="background:#06b6d4"></span>Pesok (Dent)</h3>
+          <p>Distorsi pantulan cahaya &amp; gradien bayangan melengkung.</p>
+        </div>
+      </div>
+
+      <div class="config-box">
+        <label for="engine-mode">Metode Pemrosesan Visi:</label>
+        <select id="engine-mode">
+          <option value="cv-local">Lokal Real-time CV (Edge &amp; Specular Heuristics)</option>
+          <option value="yolo-api">Server AI Eksternal (YOLOv8 / Roboflow Endpoint)</option>
+        </select>
+
+        <div id="api-input-group" style="display:none;">
+          <label for="api-url">URL Endpoint Inference (FastAPI / Roboflow):</label>
+          <input type="text" id="api-url" placeholder="https://api-anda.com/detect" />
+        </div>
+
+        <label for="sensitivity">Sensitivitas Deteksi: <span id="sens-val">Sedang</span></label>
+        <input type="range" id="sensitivity" min="1" max="3" value="2" />
+      </div>
+    </div>
+
+    <div>
+      <button class="btn-primary" id="btn-start">Mulai Memindai</button>
+      <p style="text-align:center; font-size:11px; color:var(--muted); margin-top:10px;">
+        Catatan Teknis: Akses kamera memerlukan protokol HTTPS atau Localhost.
+      </p>
+    </div>
+  </section>
+
+  <!-- HALAMAN 2: KAMERA PEMINDAI -->
+  <section id="scanner-screen" class="screen">
+    <div class="camera-wrapper">
+      <video id="camera-feed" autoplay playsinline muted></video>
+      <canvas id="overlay-canvas"></canvas>
+      <div class="scan-guide"><div class="laser-line"></div></div>
+
+      <div class="hud-top">
+        <div class="status-pill">
+          <div class="pulse"></div>
+          <span id="scan-status">Memindai Panel...</span>
+        </div>
+        <button class="btn-icon" id="btn-stop">Tutup</button>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="detection-log" id="detection-log">
+          <div class="chip" style="border-color: var(--accent);">
+            <strong>Siap Menganalisis</strong>
+            <span>Arahkan ke bodi kendaraan</span>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <button class="btn-capture" id="btn-capture">Tangkap &amp; Buat Laporan</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL HASIL LAPORAN -->
+  <div class="modal" id="report-modal">
+    <div class="modal-content">
+      <h2 style="font-size:18px;">Laporan Inspeksi Bodi</h2>
+      <p style="font-size:12px; color:var(--muted);" id="report-time"></p>
+      <img id="report-snapshot" alt="Hasil Tangkapan Pemindaian" />
+      <div id="report-list"></div>
+      <button class="btn-primary" style="margin-top:16px; padding:12px;" id="btn-close-report">Lanjut Memindai</button>
+    </div>
+  </div>
+
+  <!-- Canvas tersembunyi untuk pemrosesan piksel -->
+  <canvas id="proc-canvas" width="160" height="120" style="display:none;"></canvas>
+
+  <script>
+    // Elemen DOM
+    const homeScreen = document.getElementById('home-screen');
+    const scannerScreen = document.getElementById('scanner-screen');
+    const btnStart = document.getElementById('btn-start');
+    const btnStop = document.getElementById('btn-stop');
+    const btnCapture = document.getElementById('btn-capture');
+    const video = document.getElementById('camera-feed');
+    const overlayCanvas = document.getElementById('overlay-canvas');
+    const overlayCtx = overlayCanvas.getContext('2d');
+    const procCanvas = document.getElementById('proc-canvas');
+    const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+    const engineMode = document.getElementById('engine-mode');
+    const apiInputGroup = document.getElementById('api-input-group');
+    const sensitivitySlider = document.getElementById('sensitivity');
+    const sensValLabel = document.getElementById('sens-val');
+    const scanStatus = document.getElementById('scan-status');
+    const detectionLog = document.getElementById('detection-log');
+
+    const reportModal = document.getElementById('report-modal');
+    const reportSnapshot = document.getElementById('report-snapshot');
+    const reportList = document.getElementById('report-list');
+    const reportTime = document.getElementById('report-time');
+    const btnCloseReport = document.getElementById('btn-close-report');
+
+    let mediaStream = null;
+    let scanInterval = null;
+    let currentDetections = [];
+
+    const COLORS = {
+      'Kusam': '#a855f7',
+      'Beset Tipis': '#f59e0b',
+      'Beset Berat': '#ef4444',
+      'Pesok': '#06b6d4',
+      'Karat / Terkelupas': '#f97316'
+    };
+
+    engineMode.addEventListener('change', () => {
+      apiInputGroup.style.display = engineMode.value === 'yolo-api' ? 'block' : 'none';
+    });
+
+    sensitivitySlider.addEventListener('input', () => {
+      const labels = { '1': 'Rendah (Ketat)', '2': 'Sedang', '3': 'Tinggi (Peka)' };
+      sensValLabel.textContent = labels[sensitivitySlider.value];
+    });
+
+    // 1. Buka Kamera & Mulai Memindai
+    btnStart.addEventListener('click', async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('Browser tidak mendukung akses kamera atau halaman tidak dibuka melalui HTTPS / localhost.');
+        return;
+      }
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+
+        video.srcObject = mediaStream;
+        await video.play();
+
+        homeScreen.classList.remove('active');
+        scannerScreen.classList.add('active');
+        resizeOverlay();
+
+        // Jalankan siklus analisis tiap 350ms agar hemat baterai & responsif
+        scanInterval = setInterval(runInspectionCycle, 350);
+      } catch (err) {
+        alert('Gagal mengakses kamera: ' + err.message);
+      }
+    });
+
+    btnStop.addEventListener('click', () => {
+      stopScanner();
+      scannerScreen.classList.remove('active');
+      homeScreen.classList.add('active');
+    });
+
+    function stopScanner() {
+      if (scanInterval) clearInterval(scanInterval);
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    }
+
+    function resizeOverlay() {
+      overlayCanvas.width = window.innerWidth;
+      overlayCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeOverlay);
+
+    // 2. Siklus Inspeksi Frame
+    async function runInspectionCycle() {
+      if (video.readyState < 2) return;
+
+      if (engineMode.value === 'yolo-api') {
+        await runExternalModelInference();
+      } else {
+        runLocalComputerVision();
+      }
+      drawDetections();
+      updateLogUI();
+    }
+
+    /**
+     * ENGINE A: Analisis Heuristik Visi Komputer Lokal
+     * Membagi area pemindaian tengah menjadi grid sel, lalu menghitung:
+     * 1. Sobel Gradient Magnitude -> Mendeteksi goresan linear (Beset Tipis/Berat)
+     * 2. Local Luminance Dipole -> Mendeteksi distorsi bayangan-kilap (Pesok)
+     * 3. Low Saturation + Low Highlight -> Mendeteksi permukaan oksidasi (Kusam)
+     */
+    function runLocalComputerVision() {
+      const W = procCanvas.width;  // 160
+      const H = procCanvas.height; // 120
+      procCtx.drawImage(video, 0, 0, W, H);
+      const frame = procCtx.getImageData(0, 0, W, H).data;
+
+      // Faktor ambang batas berdasar slider sensitivitas
+      const sens = parseInt(sensitivitySlider.value, 10);
+      const mult = sens === 3 ? 0.78 : (sens === 1 ? 1.3 : 1.0);
+
+      // Konversi ke grayscale & saturasi
+      const gray = new Float32Array(W * H);
+      const sat = new Float32Array(W * H);
+
+      for (let i = 0; i < W * H; i++) {
+        const r = frame[i * 4];
+        const g = frame[i * 4 + 1];
+        const b = frame[i * 4 + 2];
+        gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        sat[i] = maxC === 0 ? 0 : (maxC - minC) / maxC;
+      }
+
+      // Analisis zona tengah (area reticle: x 15%..85%, y 25%..75%)
+      const cols = 4, rows = 3;
+      const startX = Math.floor(W * 0.15), endX = Math.floor(W * 0.85);
+      const startY = Math.floor(H * 0.25), endY = Math.floor(H * 0.75);
+      const cellW = Math.floor((endX - startX) / cols);
+      const cellH = Math.floor((endY - startY) / rows);
+
+      const detected = [];
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x0 = startX + c * cellW;
+          const y0 = startY + r * cellH;
+
+          let edgeSum = 0, strongEdges = 0;
+          let sumLum = 0, sumSat = 0;
+          let minLum = 255, maxLum = 0;
+          let count = 0;
+
+          for (let y = y0 + 1; y < y0 + cellH - 1; y++) {
+            for (let x = x0 + 1; x < x0 + cellW - 1; x++) {
+              const idx = y * W + x;
+              // Gradien Sobel Sederhana
+              const gx = gray[idx + 1] - gray[idx - 1];
+              const gy = gray[idx + W] - gray[idx - W];
+              const grad = Math.sqrt(gx * gx + gy * gy);
+
+              edgeSum += grad;
+              if (grad > 55 * mult) strongEdges++;
+
+              const l = gray[idx];
+              sumLum += l;
+              sumSat += sat[idx];
+              if (l < minLum) minLum = l;
+              if (l > maxLum) maxLum = l;
+              count++;
+            }
+          }
+
+          const avgEdge = edgeSum / count;
+          const strongRatio = strongEdges / count;
+          const avgLum = sumLum / count;
+          const avgSat = sumSat / count;
+          const dynamicRange = maxLum - minLum;
+
+          let label = null;
+          let conf = 0;
+
+          // Aturan klasifikasi heuristik
+          if (strongRatio > 0.14 * mult && avgEdge > 26 * mult) {
+            label = 'Beset Berat';
+            conf = Math.min(96, Math.round(68 + strongRatio * 120));
+          } else if (strongRatio > 0.06 * mult && avgEdge > 16 * mult) {
+            label = 'Beset Tipis';
+            conf = Math.min(92, Math.round(62 + avgEdge * 1.1));
+          } else if (dynamicRange > 135 * mult && avgEdge < 24 && strongRatio < 0.07) {
+            // Rentang terang-gelap tinggi tanpa tepi tajam mengindikasikan lengkungan/pesok
+            label = 'Pesok';
+            conf = Math.min(91, Math.round(60 + (dynamicRange - 110) * 0.28));
+          } else if (avgLum > 45 && avgLum < 165 && avgSat < 0.14 && dynamicRange < 32 / mult) {
+            // Permukaan datar tanpa pantulan spekular & saturasi rendah -> Kusam
+            label = 'Kusam';
+            conf = Math.min(89, Math.round(65 + (35 - dynamicRange)));
+          }
+
+          if (label) {
+            detected.push({
+              label,
+              confidence: conf,
+              // Koordinat ternormalisasi (0..1)
+              x: x0 / W,
+              y: y0 / H,
+              w: cellW / W,
+              h: cellH / H
+            });
+          }
+        }
+      }
+
+      // Batasi maksimal 4 kotak terkuat agar layar tidak penuh
+      currentDetections = detected.sort((a, b) => b.confidence - a.confidence).slice(0, 4);
+      scanStatus.textContent = currentDetections.length > 0
+        ? `Terdeteksi ${currentDetections.length} Anomali`
+        : 'Permukaan Normal / Memindai...';
+    }
+
+    /**
+     * ENGINE B: Integrasi API Model AI Eksternal (YOLOv8 / Roboflow)
+     */
+    
+    async function runExternalModelInference() {
+  const endpoint = document.getElementById('api-url').value.trim();
+  if (!endpoint) {
+    scanStatus.textContent = 'URL API AI belum diisi!';
+    return;
+  }
+  // Gunakan canvas beresolusi 640x480 khusus untuk dikirim ke YOLOv8
+  const aiCanvas = document.createElement('canvas');
+  aiCanvas.width = 640;
+  aiCanvas.height = 480;
+  aiCanvas.getContext('2d').drawImage(video, 0, 0, 640, 480);
+
+  const blob = await new Promise(res => aiCanvas.toBlob(res, 'image/jpeg', 0.85));
+  const formData = new FormData();
+  formData.append('file', blob, 'frame.jpg');
+
+  try {
+    const resp = await fetch(endpoint, { method: 'POST', body: formData });
+    const data = await resp.json();
+    currentDetections = data.predictions || [];
+    scanStatus.textContent = `AI Server (${data.inference_time_ms}ms): ${currentDetections.length} Deteksi`;
+  } catch (e) {
+    scanStatus.textContent = 'Gagal terhubung ke Server AI';
+  }
+}
+
+    // 3. Gambar Kotak Deteksi di Overlay Canvas
+    function drawDetections() {
+      const cw = overlayCanvas.width;
+      const ch = overlayCanvas.height;
+      overlayCtx.clearRect(0, 0, cw, ch);
+
+      currentDetections.forEach(det => {
+        const x = det.x * cw;
+        const y = det.y * ch;
+        const w = det.w * cw;
+        const h = det.h * ch;
+        const color = COLORS[det.label] || '#3b82f6';
+
+        // Kotak luar
+        overlayCtx.strokeStyle = color;
+        overlayCtx.lineWidth = 3;
+        overlayCtx.strokeRect(x, y, w, h);
+
+        // Isi transparan
+        overlayCtx.fillStyle = color + '22';
+        overlayCtx.fillRect(x, y, w, h);
+
+        // Label teks
+        const text = `${det.label} (${det.confidence}%)`;
+        overlayCtx.font = 'bold 13px Segoe UI, sans-serif';
+        const textW = overlayCtx.measureText(text).width + 14;
+
+        overlayCtx.fillStyle = color;
+        overlayCtx.fillRect(x, Math.max(0, y - 24), textW, 24);
+
+        overlayCtx.fillStyle = '#ffffff';
+        overlayCtx.fillText(text, x + 7, Math.max(16, y - 7));
+      });
+    }
+
+    // 4. Perbarui Log di Bawah Layar
+    function updateLogUI() {
+      if (currentDetections.length === 0) return;
+      detectionLog.innerHTML = '';
+      currentDetections.forEach(det => {
+        const color = COLORS[det.label] || '#3b82f6';
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.style.borderLeftColor = color;
+        chip.innerHTML = `<strong>${det.label}</strong><span>Akurasi: ${det.confidence}%</span>`;
+        detectionLog.appendChild(chip);
+      });
+    }
+
+    // 5. Tangkap Gambar & Tampilkan Laporan
+    btnCapture.addEventListener('click', () => {
+      const snapCanvas = document.createElement('canvas');
+      snapCanvas.width = overlayCanvas.width;
+      snapCanvas.height = overlayCanvas.height;
+      const sCtx = snapCanvas.getContext('2d');
+
+      // Gabungkan video + overlay kotak deteksi
+      sCtx.drawImage(video, 0, 0, snapCanvas.width, snapCanvas.height);
+      sCtx.drawImage(overlayCanvas, 0, 0);
+
+      reportSnapshot.src = snapCanvas.toDataURL('image/jpeg', 0.9);
+      reportTime.textContent = 'Waktu Inspeksi: ' + new Date().toLocaleString('id-ID');
+
+      reportList.innerHTML = '';
+      if (currentDetections.length === 0) {
+        reportList.innerHTML = '<div class="report-item"><span>Status Bodi</span><strong style="color:var(--ok)">Tidak ditemukan kerusakan signifikan</strong></div>';
+      } else {
+        currentDetections.forEach((d, idx) => {
+          const item = document.createElement('div');
+          item.className = 'report-item';
+          item.innerHTML = `<span>#${idx + 1} ${d.label}</span><strong>${d.confidence}%</strong>`;
+          reportList.appendChild(item);
+        });
+      }
+
+      reportModal.classList.add('active');
+    });
+
+    btnCloseReport.addEventListener('click', () => {
+      reportModal.classList.remove('active');
+    });
+  </script>
+</body>
+</html>
